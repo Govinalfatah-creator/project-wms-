@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
-  base: '/WMS_Halal_Logic_Project/',
+  base: '/project-wms-/',
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
