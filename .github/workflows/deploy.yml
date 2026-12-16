@@ -31,15 +31,15 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Build React application
+      - name: Build HalalLogix WMS
         run: npm run build
 
-      - name: Upload production files
+      - name: Upload production artifact
         uses: actions/upload-pages-artifact@v4
         with:
           path: ./dist
