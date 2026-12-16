@@ -33,6 +33,48 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
   const [testTempValue, setTestTempValue] = useState<number>(-20.4);
   const [isPacketLossActive, setIsPacketLossActive] = useState<boolean>(false);
   const [isLowBatteryActive, setIsLowBatteryActive] = useState<boolean>(false);
+  const [temperatureHistory, setTemperatureHistory] = useState<number[]>([
+    -20.2, -20.5, -20.4, -20.3, -20.6, -20.4, -20.5, -20.3, -20.4, -20.4
+  ]);
+  const [telemetryLogs, setTelemetryLogs] = useState<
+    { timestamp: string; event: string; value: string }[]
+  >([]);
+
+  const addTelemetryLog = (event: string, value: string) => {
+    setTelemetryLogs(prev => [
+      { timestamp: new Date().toLocaleString('id-ID'), event, value },
+      ...prev
+    ].slice(0, 50));
+  };
+
+  const updateTestTemp = (value: number) => {
+    setTestTempValue(value);
+    setTemperatureHistory(prev => [...prev.slice(-9), value]);
+    addTelemetryLog('Perubahan suhu sensor SENS-01', `${value.toFixed(1)} °C`);
+  };
+
+  const handlePacketLossToggle = () => {
+    const next = !isPacketLossActive;
+    setIsPacketLossActive(next);
+    addTelemetryLog(
+      next ? 'Gangguan packet loss diaktifkan' : 'Gangguan packet loss dinonaktifkan',
+      next ? 'Packet loss 40%' : 'Koneksi normal'
+    );
+  };
+
+  const handleLowBatteryToggle = () => {
+    const next = !isLowBatteryActive;
+    setIsLowBatteryActive(next);
+    addTelemetryLog(
+      next ? 'Simulasi baterai lemah diaktifkan' : 'Simulasi baterai lemah dinonaktifkan',
+      next ? 'Baterai 8%' : 'Baterai normal'
+    );
+  };
+
+  const handleColdChainAnomaly = () => {
+    updateTestTemp(-6.5);
+    onTriggerAnomaly('COLD_CHAIN');
+  };
 
   const selectedSensor = sensors.find(s => s.id === selectedSensorId) || sensors[0];
 
@@ -90,7 +132,7 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => onTriggerAnomaly('COLD_CHAIN')}
+            onClick={handleColdChainAnomaly}
             className="px-3 py-1.5 bg-rose-950/60 hover:bg-rose-900 border border-rose-800/60 text-rose-300 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 shadow"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
@@ -168,7 +210,7 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setIsPacketLossActive(prev => !prev)}
+              onClick={handlePacketLossToggle}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 ${
                 isPacketLossActive
                   ? 'bg-amber-600 text-white border-amber-500 shadow'
@@ -180,7 +222,7 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
             </button>
 
             <button
-              onClick={() => setIsLowBatteryActive(prev => !prev)}
+              onClick={handleLowBatteryToggle}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 ${
                 isLowBatteryActive
                   ? 'bg-amber-600 text-white border-amber-500 shadow'
@@ -212,7 +254,7 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
               max="5"
               step="0.5"
               value={testTempValue}
-              onChange={(e) => setTestTempValue(Number(e.target.value))}
+              onChange={(e) => updateTestTemp(Number(e.target.value))}
               className="w-full accent-cyan-500 h-2 bg-slate-800 rounded-lg cursor-pointer"
             />
 
@@ -253,13 +295,13 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
               <span className="text-slate-400">Aksi Cepat Uji:</span>
               <div className="flex items-center gap-1.5">
                 <button
-                  onClick={() => setTestTempValue(-20.4)}
+                  onClick={() => updateTestTemp(-20.4)}
                   className="px-2 py-1 bg-slate-900 hover:bg-slate-800 text-emerald-400 rounded text-[11px] font-semibold border border-slate-800"
                 >
                   Set Optimal (-20.4°C)
                 </button>
                 <button
-                  onClick={() => setTestTempValue(-12.0)}
+                  onClick={() => updateTestTemp(-12.0)}
                   className="px-2 py-1 bg-slate-900 hover:bg-slate-800 text-rose-400 rounded text-[11px] font-semibold border border-slate-800"
                 >
                   Set Bahaya (-12.0°C)
@@ -291,13 +333,7 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
 
               {/* Dynamic waveform representation */}
               <div className="flex-1 flex items-end gap-2 pt-10 pb-2">
-                {[
-                  -20.2, -20.5, -20.4, -20.3, -20.6, -20.4, 
-                  testTempValue > -18 ? testTempValue - 2 : -20.5,
-                  testTempValue > -18 ? testTempValue - 1 : -20.3,
-                  testTempValue,
-                  testTempValue
-                ].map((val, idx) => {
+                {temperatureHistory.map((val, idx) => {
                   const normalized = Math.min(100, Math.max(10, ((val + 25) / 30) * 100));
                   const isOver = val > -18;
                   return (
@@ -338,10 +374,10 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
           {sensors.map((sensor) => {
             const isSelected = selectedSensorId === sensor.id;
             const displayValue = sensor.id === 'SENS-01' ? testTempValue.toFixed(1) : sensor.value;
-            const effectiveStatus = (sensor.id === 'SENS-01' && testTempValue > -18) 
-              ? 'ALERT' 
-              : isPacketLossActive 
-              ? 'WARNING' 
+            const effectiveStatus = (sensor.id === 'SENS-01' && testTempValue > -18)
+              ? 'ALERT'
+              : (isPacketLossActive || isLowBatteryActive)
+              ? 'WARNING'
               : sensor.status;
 
             return (
