@@ -33,6 +33,101 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
   const [testTempValue, setTestTempValue] = useState<number>(-20.4);
   const [isPacketLossActive, setIsPacketLossActive] = useState<boolean>(false);
   const [isLowBatteryActive, setIsLowBatteryActive] = useState<boolean>(false);
+  const [temperatureHistory, setTemperatureHistory] = useState<number[]>([
+    -20.2, -20.5, -20.4, -20.3, -20.6, -20.4, -20.5, -20.3, -20.4, -20.4
+  ]);
+  const [telemetryLogs, setTelemetryLogs] = useState<
+    { timestamp: string; event: string; value: string }[]
+  >([]);
+
+  const addTelemetryLog = (event: string, value: string) => {
+    setTelemetryLogs(prev => [
+      { timestamp: new Date().toLocaleString('id-ID'), event, value },
+      ...prev
+    ].slice(0, 50));
+  };
+
+  const playBuzzer = () => {
+    try {
+      const audio = new window.AudioContext();
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+
+      oscillator.type = 'square';
+      oscillator.frequency.value = 880;
+      gain.gain.value = 0.12;
+
+      oscillator.connect(gain);
+      gain.connect(audio.destination);
+      oscillator.start();
+      oscillator.stop(audio.currentTime + 0.25);
+      oscillator.onended = () => void audio.close();
+    } catch (error) {
+      console.warn('Buzzer tidak tersedia:', error);
+    }
+  };
+
+  const exportTelemetryLogs = () => {
+    if (!telemetryLogs.length) return;
+
+    const escapeCsv = (value: string) =>
+      '"' + value.replace(/"/g, '""') + '"';
+
+    const rows = [
+      ['Waktu', 'Peristiwa', 'Nilai'],
+      ...telemetryLogs.map(log => [
+        log.timestamp, log.event, log.value
+      ])
+    ];
+
+    const csv = '\\uFEFF' + rows
+      .map(row => row.map(escapeCsv).join(','))
+      .join('\\n');
+
+    const blob = new Blob([csv], {
+      type: 'text/csv;charset=utf-8'
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = 'telemetry-log.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const updateTestTemp = (value: number) => {
+    if (value > -18 && testTempValue <= -18) {
+      playBuzzer();
+    }
+    setTestTempValue(value);
+    setTemperatureHistory(prev => [...prev.slice(-9), value]);
+    addTelemetryLog('Perubahan suhu sensor SENS-01', `${value.toFixed(1)} °C`);
+  };
+
+  const handlePacketLossToggle = () => {
+    const next = !isPacketLossActive;
+    setIsPacketLossActive(next);
+    addTelemetryLog(
+      next ? 'Gangguan packet loss diaktifkan' : 'Gangguan packet loss dinonaktifkan',
+      next ? 'Packet loss 40%' : 'Koneksi normal'
+    );
+  };
+
+  const handleLowBatteryToggle = () => {
+    const next = !isLowBatteryActive;
+    setIsLowBatteryActive(next);
+    if (next) playBuzzer();
+    addTelemetryLog(
+      next ? 'Simulasi baterai lemah diaktifkan' : 'Simulasi baterai lemah dinonaktifkan',
+      next ? 'Baterai 8%' : 'Baterai normal'
+    );
+  };
+
+  const handleColdChainAnomaly = () => {
+    updateTestTemp(-6.5);
+    onTriggerAnomaly('COLD_CHAIN');
+  };
 
   const selectedSensor = sensors.find(s => s.id === selectedSensorId) || sensors[0];
 
@@ -40,6 +135,11 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
     setTestTempValue(-20.4);
     setIsPacketLossActive(false);
     setIsLowBatteryActive(false);
+    setTemperatureHistory([
+      -20.2, -20.5, -20.4, -20.3, -20.6,
+      -20.4, -20.5, -20.3, -20.4, -20.4
+    ]);
+    setTelemetryLogs([]);
     onResetSensors();
   };
 
@@ -90,7 +190,7 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => onTriggerAnomaly('COLD_CHAIN')}
+            onClick={handleColdChainAnomaly}
             className="px-3 py-1.5 bg-rose-950/60 hover:bg-rose-900 border border-rose-800/60 text-rose-300 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 shadow"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
@@ -168,7 +268,7 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setIsPacketLossActive(prev => !prev)}
+              onClick={handlePacketLossToggle}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 ${
                 isPacketLossActive
                   ? 'bg-amber-600 text-white border-amber-500 shadow'
@@ -180,7 +280,7 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
             </button>
 
             <button
-              onClick={() => setIsLowBatteryActive(prev => !prev)}
+              onClick={handleLowBatteryToggle}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 ${
                 isLowBatteryActive
                   ? 'bg-amber-600 text-white border-amber-500 shadow'
@@ -212,7 +312,7 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
               max="5"
               step="0.5"
               value={testTempValue}
-              onChange={(e) => setTestTempValue(Number(e.target.value))}
+              onChange={(e) => updateTestTemp(Number(e.target.value))}
               className="w-full accent-cyan-500 h-2 bg-slate-800 rounded-lg cursor-pointer"
             />
 
@@ -253,13 +353,13 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
               <span className="text-slate-400">Aksi Cepat Uji:</span>
               <div className="flex items-center gap-1.5">
                 <button
-                  onClick={() => setTestTempValue(-20.4)}
+                  onClick={() => updateTestTemp(-20.4)}
                   className="px-2 py-1 bg-slate-900 hover:bg-slate-800 text-emerald-400 rounded text-[11px] font-semibold border border-slate-800"
                 >
                   Set Optimal (-20.4°C)
                 </button>
                 <button
-                  onClick={() => setTestTempValue(-12.0)}
+                  onClick={() => updateTestTemp(-12.0)}
                   className="px-2 py-1 bg-slate-900 hover:bg-slate-800 text-rose-400 rounded text-[11px] font-semibold border border-slate-800"
                 >
                   Set Bahaya (-12.0°C)
@@ -277,10 +377,20 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
                   Grafik Gelombang Telemetri Suhu Real-Time (Live Streaming)
                 </span>
               </div>
-              <span className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                Live 1 Hz
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={exportTelemetryLogs}
+                  disabled={telemetryLogs.length === 0}
+                  className="px-2 py-1 rounded border border-cyan-700 text-cyan-300 text-[10px] font-semibold hover:bg-cyan-950 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Export CSV
+                </button>
+                <span className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                  Live 1 Hz
+                </span>
+              </div>
             </div>
 
             {/* SVG Visual Canvas */}
@@ -291,13 +401,7 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
 
               {/* Dynamic waveform representation */}
               <div className="flex-1 flex items-end gap-2 pt-10 pb-2">
-                {[
-                  -20.2, -20.5, -20.4, -20.3, -20.6, -20.4, 
-                  testTempValue > -18 ? testTempValue - 2 : -20.5,
-                  testTempValue > -18 ? testTempValue - 1 : -20.3,
-                  testTempValue,
-                  testTempValue
-                ].map((val, idx) => {
+                {temperatureHistory.map((val, idx) => {
                   const normalized = Math.min(100, Math.max(10, ((val + 25) / 30) * 100));
                   const isOver = val > -18;
                   return (
@@ -324,6 +428,48 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
         </div>
       </div>
 
+      {/* Telemetry Event Log */}
+      <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-white">Riwayat Log Telemetri</h3>
+            <p className="text-[11px] text-slate-400">
+              Catatan perubahan suhu dan simulasi gangguan sensor.
+            </p>
+          </div>
+          <span className="text-xs font-mono text-cyan-300">
+            {telemetryLogs.length}/50 Log
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="text-slate-400 border-b border-slate-800">
+              <tr>
+                <th className="py-2 pr-3">Waktu</th>
+                <th className="py-2 pr-3">Peristiwa</th>
+                <th className="py-2">Nilai</th>
+              </tr>
+            </thead>
+            <tbody>
+              {telemetryLogs.length > 0 ? telemetryLogs.map((log, index) => (
+                <tr key={`${log.timestamp}-${index}`} className="border-b border-slate-900 text-slate-300">
+                  <td className="py-2 pr-3 whitespace-nowrap font-mono">{log.timestamp}</td>
+                  <td className="py-2 pr-3">{log.event}</td>
+                  <td className="py-2 font-mono text-cyan-300">{log.value}</td>
+                </tr>
+              )) : (
+                <tr>
+                  <td colSpan={3} className="py-5 text-center text-slate-500">
+                    Belum ada aktivitas telemetri.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {/* Live Sensor Nodes Grid */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
@@ -338,10 +484,10 @@ export const TelemetryIoTView: React.FC<TelemetryIoTViewProps> = ({
           {sensors.map((sensor) => {
             const isSelected = selectedSensorId === sensor.id;
             const displayValue = sensor.id === 'SENS-01' ? testTempValue.toFixed(1) : sensor.value;
-            const effectiveStatus = (sensor.id === 'SENS-01' && testTempValue > -18) 
-              ? 'ALERT' 
-              : isPacketLossActive 
-              ? 'WARNING' 
+            const effectiveStatus = (sensor.id === 'SENS-01' && testTempValue > -18)
+              ? 'ALERT'
+              : (isPacketLossActive || isLowBatteryActive)
+              ? 'WARNING'
               : sensor.status;
 
             return (
